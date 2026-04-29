@@ -11,11 +11,9 @@ import socket
 #QUERIES    
 
 
-Query1= "Average Moisture in fridge during the past hour, week and month?"
-Query2= "Average Water consumption per cycle on both Smart dishwashers during the past hour, week and month?"
-Query3= "Which house has the greatest electricity consumption in the past 24hours?"
-
-
+Query1= "What is the average moisture inside our kitchen fridges in the past hours, week and month?"
+Query2= "What is the average water consumption per cycle across our smart dishwashers in the past hour, week and month?"
+Query3= "Which house consumed more electricity in the past 24 hours, and by how much?"
 #Display the queries
 def query_menu():
     print("[CLIENT]:Please select A query:")
@@ -114,4 +112,3 @@ def start_client():
 
 if __name__ == "__main__":
     start_client()
-
