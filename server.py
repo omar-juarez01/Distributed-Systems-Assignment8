@@ -22,19 +22,49 @@ HOUSE_B_= "postgresql://neondb_owner:npg_LPVFfvs2oU3p@ep-solitary-hat-an9tubug-p
 
 
 House_A_table= "327DB_virtual" #Alberto's Actual DBTable
-Combined_Table= "omar_table_virtual_virtual" #Combined into one table
+Combined_Table= "omar_table_virtual_virtual" #Combined into one table(contains omars new data)
 House_B_table = "tableDB_virtual"#Omar Actual DBTable
+
+
+######META DATA #########
+#so all devices with their sensors
+METADATA = {
+    "House A": {
+        "owner": "Alberto",
+        "database": "NeonDB - House A",
+        "devices": [
+            {"device_id": "mdw-zkg-g12-bcq", "device_name": "SmartFridgeB",                "device_type": "refrigerator", "sensors": {"moisture": "Moisture Meter - MMFRIDGE",   "electricity": "ANMETER"},       "unit": "%RH"},
+            {"device_id": "ed2baa46",         "device_name": "SmartFridgeB duplicate 1",    "device_type": "refrigerator", "sensors": {"moisture": "Moisture Meter - MMFRIDGE 1 ed2baa46-2fd9-4de3-b71f-7f664cc9a947", "electricity": "ANMETER 3 ed2baa46-2fd9-4de3-b71f-7f664cc9a947"}, "unit": "%RH"},
+            {"device_id": "596-67f-7t4-xti", "device_name": "Smart DishwasherB",           "device_type": "dishwasher",   "sensors": {"water": "WaterFSensor",                  "electricity": "DWammeter"},      "unit": "L/cycle"},
+        ]
+    },
+    "House B": {
+        "owner": "Omar",
+        "database": "NeonDB - House B",
+        "devices": [
+            {"device_id": "dm2-vwx-lbt-c23", "device_name": "board1",                      "device_type": "refrigerator", "sensors": {"moisture": "Moisture Meter - MMsensor1", "electricity": "Ammeter"},       "unit": "%RH"},
+            {"device_id": "f006d580",         "device_name": "board1 duplicate 1",          "device_type": "refrigerator", "sensors": {"moisture": "Moisture Meter - MMsensor1 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5", "electricity": "Ammeter 3 f006d580-3b4a-4c2b-b48b-2b402df5ebd5"}, "unit": "%RH"},
+            {"device_id": "tpp-2u6-wok-464", "device_name": "dishwasherBoard",             "device_type": "dishwasher",   "sensors": {"water": "YF-S201 - Water Flow Sensor",   "electricity": "AmmeterDW"},      "unit": "L/cycle"},
+        ]
+    }
+}
+
+
+
+
+
+
+
+
 #Now we can Start with the Sharing Time
 #CONVERSION TO PST
 sharing_time = datetime(2026, 4, 29, 3, 0, 0, tzinfo=timezone.utc)
 
 
 #QUERIES    
-
-
-Query1= "Average Moisture in fridge during the past hour, week and month?"
-Query2= "Average Water consumption per cycle on both Smart dishwashers during the past hour, week and month?"
-Query3= "Which house has the greatest electricity consumption in the past 24hours?"
+Query1= "What is the average moisture inside our kitchen fridges in the past hours, week and month?"
+Query2= "What is the average water consumption per cycle across our smart dishwashers in the past hour, week and month?"
+Query3= "Which house consumed more electricity in the past 24 hours, and by how much?"
 
 
 #Actual Database connection
@@ -47,9 +77,14 @@ def get_connection(db_string):
 
 
 def partner_db(start_time):
-    if start_time.tzinfo is None:
-        start_time = PST.localize(start_time)
+    # Both start_time and sharing_time are UTC — direct comparison
     return start_time < sharing_time
+def get_pst_timestamp():
+    return datetime.now(PST).strftime('%Y-%m-%d %H:%M:%S PST')
+
+
+
+
 
 
 #________________________________________________________________________________
@@ -62,48 +97,78 @@ def moisture():
     DB = get_connection(HOUSE_B_)
     response = "=" * 60 + "\n"
     response += "QUERY 1: Average Moisture in Kitchen Fridges\n"
+    response += f"Query Time (PST): {get_pst_timestamp()}\n"
     response += "=" * 60 + "\n\n"
+   
     for label, start_time in times.items():
         try:
             cur_a = DA.cursor()
-            cur_a.execute(f"""SELECT AVG((payload::jsonb ->> 'Moisture Meter - MMFRIDGE')::float)
-                            FROM "{House_A_table}"
-                            WHERE time >=%s
-                            AND payload::jsonb ? 'Moisture Meter - MMFRIDGE'""", (start_time,))
-            row = cur_a.fetchone()
-            moisture_a = row[0] if row and row[0] is not None else None
-            if moisture_a is None:
+
+
+            cur_a.execute(f"""
+                SELECT AVG((payload::jsonb ->> 'Moisture Meter - MMFRIDGE')::float)
+                FROM "{House_A_table}"
+                WHERE time >= %s
+                AND payload::jsonb->>'Moisture Meter - MMFRIDGE' IS NOT NULL
+                UNION ALL
+                SELECT AVG((payload::jsonb ->> 'Moisture Meter - MMFRIDGE 1 ed2baa46-2fd9-4de3-b71f-7f664cc9a947')::float)
+                FROM "{House_A_table}"
+                WHERE time >= %s
+                AND payload::jsonb->>'Moisture Meter - MMFRIDGE 1 ed2baa46-2fd9-4de3-b71f-7f664cc9a947' IS NOT NULL
+            """, (start_time, start_time,))
+            rows_a = cur_a.fetchall()
+           
+            vals_a = [r[0] for r in rows_a if r[0] is not None]
+            if not vals_a:
                 response += f"  {label}: No data available for this time window\n\n"
                 continue
-            moisture_a = round(moisture_a, 4)
+            moisture_a = round(sum(vals_a) / len(vals_a), 4)
 
 
             if partner_db(start_time):
                 cur_b = DB.cursor()
                 cur_b.execute(f"""
-                    SELECT AVG((payload->>'Moisture Meter - MMsensor1')::float)
+                    SELECT AVG((payload::jsonb->>'Moisture Meter - MMsensor1')::float)
                     FROM "{House_B_table}"
                     WHERE time >= %s
-                """, (start_time,))
-                row_b = cur_b.fetchone()
-                moisture_b = row_b[0] if row_b and len(row_b) > 0 and row_b[0] is not None else 0.0
+                    AND payload::jsonb->>'Moisture Meter - MMsensor1' IS NOT NULL
+                    UNION ALL
+                    SELECT AVG((payload::jsonb->>'Moisture Meter - MMsensor1 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5')::float)
+                    FROM "{House_B_table}"
+                    WHERE time >= %s
+                    AND payload::jsonb->>'Moisture Meter - MMsensor1 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5' IS NOT NULL
+                """, (start_time, start_time,))
+                rows_b = cur_b.fetchall()
+                vals_b = [r[0] for r in rows_b if r[0] is not None]
+                moisture_b = round(sum(vals_b) / len(vals_b), 4) if vals_b else 0.0
+
+
                 moisture_b = round(moisture_b, 4) if moisture_b else 0.0
                 source = "retrieved from partner DB directly (pre-sharing period)"
             else:
+               
                 cur_a2 = DA.cursor()
                 cur_a2.execute(f"""
                     SELECT AVG((payload::jsonb->>'Moisture Meter - MMsensor1')::float)
                     FROM "{Combined_Table}"
                     WHERE time >= %s
-                    AND payload::jsonb ? 'Moisture Meter - MMsensor1'
-                    AND payload::jsonb->>'board_name' LIKE '%board1%'
-                """, (start_time,))
+                    AND payload::jsonb->>'board_name' LIKE '%%board1%%'
+                    AND payload::jsonb->>'Moisture Meter - MMsensor1' IS NOT NULL
+                    UNION ALL
+                    SELECT AVG((payload::jsonb->>'Moisture Meter - MMsensor1 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5')::float)
+                    FROM "{Combined_Table}"
+                    WHERE time >= %s
+                    AND payload::jsonb->>'Moisture Meter - MMsensor1 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5' IS NOT NULL
+                """, (start_time, start_time,))
+           
                 try:
-                    row_b2 = cur_a2.fetchone()
-                    moisture_b = row_b2[0] if row_b2 and len(row_b2) > 0 and row_b2[0] is not None else 0.0
-                except:
+                    rows_b2 = cur_a2.fetchall()
+                   
+                    vals_b2 = [r[0] for r in rows_b2 if r[0] is not None]
+                    moisture_b = round(sum(vals_b2) / len(vals_b2), 4) if vals_b2 else 0.0
+                except Exception as ex:
+           
                     moisture_b = 0.0
-                moisture_b = round(moisture_b, 4) if moisture_b else 0.0
                 source = "retrieved from local DB (post-sharing period)"
 
 
@@ -117,8 +182,8 @@ def moisture():
 
         except Exception as e:
             response += f"  {label}: Error retrieving data - {e}\n\n"
-
-
+       
+           
     if DA: DA.close()
     if DB: DB.close()
     return response
@@ -134,6 +199,7 @@ def process_water_query():
     }
     response = "=" * 60 + "\n"
     response += "QUERY 2: Average Water Consumption per Dishwasher Cycle\n"
+    response += f"Query Time (PST): {get_pst_timestamp()}\n"
     response += "=" * 60 + "\n\n"
     conn_a = get_connection(HOUSE_A_)
     conn_b = get_connection(HOUSE_B_)
@@ -144,7 +210,7 @@ def process_water_query():
                 SELECT AVG((payload::jsonb ->>'WaterFSensor')::float)
                 FROM "{House_A_table}"
                 WHERE time >= %s
-                AND payload::jsonb ? 'WaterFSensor'
+                AND payload::jsonb->> 'WaterFSensor'IS NOT NULL
             """, (start_time,))
             row = cur_a.fetchone()
             water_a = row[0] if row and row[0] is not None else None
@@ -171,8 +237,8 @@ def process_water_query():
                     SELECT AVG((payload::jsonb->>'YF-S201 - Water Flow Sensor')::float)
                     FROM "{Combined_Table}"
                     WHERE time >= %s
-                    AND payload::jsonb ? 'YF-S201 - Water Flow Sensor'
-                    AND payload::jsonb->>'board_name' LIKE '%dishwasher%'
+                    AND payload::jsonb->> 'YF-S201 - Water Flow Sensor'IS NOT NULL
+                    AND payload::jsonb->>'board_name' LIKE '%%dishwasher%%'
                 """, (start_time,))
                 try:
                     row_b2 = cur_a2.fetchone()
@@ -200,8 +266,7 @@ def process_water_query():
     if conn_a: conn_a.close()
     if conn_b: conn_b.close()
     return response
-
-
+#_________________________________________________________________________________________
 # Query 3: Electricity Comparison ─────────────────────────────────────────
 def process_electricity_query():
     now = datetime.now(timezone.utc)
@@ -210,58 +275,64 @@ def process_electricity_query():
     conn_b = get_connection(HOUSE_B_)
     response = "=" * 60 + "\n"
     response += "QUERY 3: Electricity Consumption - Past 24 Hours\n"
+    response += f"Query Time (PST): {get_pst_timestamp()}\n"
     response += "=" * 60 + "\n\n"
     try:
         cur_a = conn_a.cursor()
         cur_a.execute(f"""
-            SELECT
-                AVG((payload::jsonb->>'ANMETER')::float),
-                AVG((payload::jsonb->>'DWammeter')::float)
-            FROM "{House_A_table}"
-            WHERE time >= %s
-            AND (payload::jsonb ? 'ANMETER' OR payload::jsonb ? 'DWammeter')
-        """, (start_time,))
-        result_a = cur_a.fetchone()
-        fridge_a = result_a[0] if result_a[0] else 0.0
-        dw_a = result_a[1] if result_a[1] else 0.0
-        elec_a = round(fridge_a + dw_a, 4)
+            SELECT AVG((payload::jsonb->>'ANMETER')::float)
+            FROM "{House_A_table}" WHERE time >= %s AND payload::jsonb ? 'ANMETER'
+            UNION ALL
+            SELECT AVG((payload::jsonb->>'ANMETER 3 ed2baa46-2fd9-4de3-b71f-7f664cc9a947')::float)
+            FROM "{House_A_table}" WHERE time >= %s AND payload::jsonb ? 'ANMETER 3 ed2baa46-2fd9-4de3-b71f-7f664cc9a947'
+            UNION ALL
+            SELECT AVG((payload::jsonb->>'DWammeter')::float)
+            FROM "{House_A_table}" WHERE time >= %s AND payload::jsonb ? 'DWammeter'
+        """, (start_time, start_time, start_time,))
+        rows_a = cur_a.fetchall()
+        vals_a = [r[0] for r in rows_a if r[0] is not None]
+        elec_a = round(sum(vals_a), 4)
 
 
         if partner_db(start_time):
             cur_b = conn_b.cursor()
             cur_b.execute(f"""
-                SELECT
-                    AVG((payload->>'Ammeter')::float),
-                    AVG((payload->>'AmmeterDW')::float)
-                FROM "{House_B_table}"
-                WHERE time >= %s
-            """, (start_time,))
-            result_b = cur_b.fetchone()
+                SELECT AVG((payload::jsonb->>'Ammeter')::float)
+                FROM "{House_B_table}" WHERE time >= %s AND payload::jsonb ? 'Ammeter'
+                UNION ALL
+                SELECT AVG((payload::jsonb->>'Ammeter 3 f006d580-3b4a-4c2b-b48b-2b402df5ebd5')::float)
+                FROM "{House_B_table}" WHERE time >= %s AND payload::jsonb ? 'Ammeter 3 f006d580-3b4a-4c2b-b48b-2b402df5ebd5'
+                UNION ALL
+                SELECT AVG((payload::jsonb->>'AmmeterDW')::float)
+                FROM "{House_B_table}" WHERE time >= %s AND payload::jsonb ? 'AmmeterDW'
+            """, (start_time, start_time, start_time,))
+            rows_b = cur_b.fetchall()
+            vals_b = [r[0] for r in rows_b if r[0] is not None]
+            elec_b = round(sum(vals_b), 4)
             source = "retrieved from partner DB directly (pre-sharing period)"
+           
         else:
             cur_a2 = conn_a.cursor()
             cur_a2.execute(f"""
-                SELECT
-                    AVG((payload::jsonb->>'Ammeter')::float),
-                    AVG((payload::jsonb->>'AmmeterDW')::float)
-                FROM "{Combined_Table}"
-                WHERE time >= %s
-                AND (payload::jsonb ? 'Ammeter' OR payload::jsonb ? 'AmmeterDW')
-                AND payload::jsonb->>'board_name' IN ('board1', 'dishwasherBoard',
-                    'board1 duplicate 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5')
-            """, (start_time,))
+                SELECT AVG((payload::jsonb->>'Ammeter')::float)
+                FROM "{Combined_Table}" WHERE time >= %s AND payload::jsonb ? 'Ammeter'
+                AND payload::jsonb->>'board_name' = 'board1'
+                UNION ALL
+                SELECT AVG((payload::jsonb->>'Ammeter 3 f006d580-3b4a-4c2b-b48b-2b402df5ebd5')::float)
+                FROM "{Combined_Table}" WHERE time >= %s AND payload::jsonb ? 'Ammeter 3 f006d580-3b4a-4c2b-b48b-2b402df5ebd5'
+                AND payload::jsonb->>'board_name' = 'board1 duplicate 1 f006d580-3b4a-4c2b-b48b-2b402df5ebd5'
+                UNION ALL
+                SELECT AVG((payload::jsonb->>'AmmeterDW')::float)
+                FROM "{Combined_Table}" WHERE time >= %s AND payload::jsonb ? 'AmmeterDW'
+                AND payload::jsonb->>'board_name' = 'dishwasherBoard'
+            """, (start_time, start_time, start_time,))
             try:
-                result_b = cur_a2.fetchone()
-                if result_b is None:
-                    result_b = (0.0, 0.0)
+                rows_b2 = cur_a2.fetchall()
+                vals_b2 = [r[0] for r in rows_b2 if r[0] is not None]
+                elec_b = round(sum(vals_b2), 4) if vals_b2 else 0.0
             except:
-                result_b = (0.0, 0.0)
+                elec_b = 0.0
             source = "retrieved from local DB (post-sharing period)"
-
-
-        fridge_b = result_b[0] if result_b[0] else 0.0
-        dw_b = result_b[1] if result_b[1] else 0.0
-        elec_b = round(fridge_b + dw_b, 4)
         difference = round(abs(elec_a - elec_b), 4)
         winner = "House A (Alberto)" if elec_a > elec_b else "House B (Omar)"
         response += f"  House A (Alberto): {elec_a} A\n"
@@ -367,4 +438,6 @@ def start_server():
 
 if __name__ == "__main__":
     start_server()
+
+
 
