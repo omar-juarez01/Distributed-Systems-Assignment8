@@ -1,6 +1,8 @@
-#server.py
-#MODIFY TCP SERVER
- 
+#Server.py 
+#Assignment 8 
+#Alberto Gaspar, Omar Juarez 
+#April 30,2026
+
 import socket
 import psycopg2
 from datetime import datetime, timedelta, timezone
@@ -78,7 +80,6 @@ def get_connection(db_string):
 #Used to determine House B Pre, or House B post
 def partner_db(start_time):
 
-
     return start_time < sharing_time
  
 def get_pst_timestamp():
@@ -89,7 +90,7 @@ def get_pst_timestamp():
 #Query 1: Average Moisture
 def moisture():
     now = datetime.now(timezone.utc)
-    head = time_stamp(now)  # linked list of time
+    head = time_stamp(now)  # linked list of time 
     DA = get_connection(HOUSE_A_)  
     DB = get_connection(HOUSE_B_)
     response = "=" * 60 + "\n"
@@ -119,7 +120,6 @@ def moisture():
             rows_a = HA_.fetchall()
             vals_a = [r[0] for r in rows_a if r[0] is not None]
 
-
             if not vals_a:
                 response += f"  {label}: No data available for this time window\n\n"
                 current = current.next
@@ -147,7 +147,7 @@ def moisture():
                 moisture_b = round(sum(vals_b) / len(vals_b), 4) if vals_b else 0.0
                 source = "House B (pre-sharing period)"
             else:
-                # House B post sharing.
+                # House B post sharing. 
                 HB_post = DA.cursor()
                 HB_post.execute(f"""
                     SELECT AVG((payload::jsonb->>'Moisture Meter - MMsensor1')::float)
@@ -185,8 +185,7 @@ def moisture():
     if DB: DB.close()
     return response
  #__________________________________________________________________________
-# Query 2: Water Consumption
-
+# Query 2: Water Consumption 
 
 def process_water_query():
     now = datetime.now(timezone.utc)
@@ -255,7 +254,7 @@ def process_water_query():
  
             # Convert to gallons (1 L = 0.264172 gallons) - imperial units
             #round to the nearest 3 decimals
-            water_a_gal = round(water_a * 0.264172, 3)
+            water_a_gal = round(water_a * 0.264172, 3) 
             water_b_gal = round(water_b * 0.264172, 3)
             combined_gal = round((water_a_gal + water_b_gal) / 2, 3)
             response += f"  {label}:\n"
@@ -323,7 +322,7 @@ def process_electricity_query():
             source = "House B (pre-sharing period)"
         else:
             # if post use House B "shared_table" whcih contains omar post data
-            #use all 3 devices.
+            #use all 3 devices. 
             HB_post = HA_conn.cursor()
             HB_post.execute(f"""
                 SELECT AVG((payload::jsonb->>'Ammeter')::float)
@@ -345,7 +344,7 @@ def process_electricity_query():
             except:
                 elec_b = 0.0
             source = "House B(post-sharing period)"
- #Now we want to compare both
+ #Now we want to compare both 
         difference = round(abs(elec_a - elec_b), 4)
         more = "House A (Alberto)" if elec_a > elec_b else "House B (Omar)"
         less= "House A (Alberto)" if elec_a < elec_b else "House B (Omar)"
@@ -356,9 +355,9 @@ def process_electricity_query():
         response += f"  Source: {source}\n\n"
         if difference > 5:
             response += f" {more} consumed more electricity in the past 24 hours than{less} .\n"
-            response += f"      This may indicate a device malfunction or excessive usage.\n"
+    
         else:
-            response += f"  Both houses show similarelectricity consumption levels.\n"
+            response += f"  Both houses show similar electricity consumption levels.\n"
  
     except Exception as e:
         response += f"  Error retrieving electricity data: {e}\n"
@@ -406,7 +405,7 @@ def start_server():
         client_socket, client_address = server_socket.accept()
         print(f"[SERVER]  connection made with {client_address}")
  
-        #incoming messages
+        #incoming messages 
         while True:
             try:
                 data = client_socket.recv(4096)
@@ -424,10 +423,10 @@ def start_server():
                 print(f"[SERVER] Sent to client: {response}")
  
             except ConnectionResetError:
-                #
+                # 
                 print(f"[SERVER] Client {client_address} disconnected unexpectedly.\n")
                 break
-        # Close the client socket
+        # Close the client socket 
         client_socket.close()
  
 if __name__ == "__main__":
