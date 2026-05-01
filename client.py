@@ -82,7 +82,7 @@ def start_client():
         query_menu()
         choice = input("Which Query would you like to select?(1,2,3 or Q)").strip()
         if choice.lower() =='q':
-            print("[CLIENT] Closing connection. Bye Bye!")
+            print("[CLIENT] Connection Closed!")
             break
        
 
@@ -97,7 +97,7 @@ def start_client():
             query = Query3
             print("[CLIENT]: Sending Query3")
         else:
-            print("[CLIENT]: ENTER A VALID NUMBER")
+            print("[CLIENT]: Sorry this query cannot be processed. Please try one of the supported queries")
             continue
    
         client_socket.send(query.encode('utf-8'))
@@ -112,3 +112,6 @@ def start_client():
 
 if __name__ == "__main__":
     start_client()
+
+
+
