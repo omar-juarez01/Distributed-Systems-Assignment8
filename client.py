@@ -1,15 +1,12 @@
 #client.py
-
-
+#Assignment 8 
+#Alberto Gaspar, Omar Juarez 
+#April 30,2026
 import socket
 
 
 
-
-
-
 #QUERIES    
-
 
 Query1= "What is the average moisture inside our kitchen fridges in the past hours, week and month?"
 Query2= "What is the average water consumption per cycle across our smart dishwashers in the past hour, week and month?"
@@ -36,7 +33,6 @@ def validate_ip(ip):
             return False
     return True
 
-
 def start_client():
 #check client ip valid
     while True:
@@ -45,7 +41,6 @@ def start_client():
             break
         else:
             print("[ERROR] Invalid IP address format. Please use the format X.X.X.X ")
-
 
   #if valid then try port number
     while True:
@@ -57,8 +52,7 @@ def start_client():
                 print("[ERROR] Port number must be between 1024 and 65535.")
         except ValueError:
             print("[ERROR] Invalid port number. Please enter a numeric value.")
-#both valid then connect
-
+#both valid then connect 
 
     try:
         client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -74,9 +68,7 @@ def start_client():
         print(f"[ERROR] Could not connect to server: {e}")
         return
 
-
    #UPDATE THE LOOP
-
 
     while True:
         query_menu()
@@ -84,8 +76,7 @@ def start_client():
         if choice.lower() =='q':
             print("[CLIENT] Connection Closed!")
             break
-       
-
+        
 
         if choice =='1':
             query = Query1
@@ -99,16 +90,14 @@ def start_client():
         else:
             print("[CLIENT]: Sorry this query cannot be processed. Please try one of the supported queries")
             continue
-   
+    
         client_socket.send(query.encode('utf-8'))
         response = client_socket.recv(4096).decode('utf-8')
         print(f"[CLIENT] Server response: {response}\n")
-       
+        
 
-
-    #close
+    #close 
     client_socket.close()
-
 
 if __name__ == "__main__":
     start_client()
